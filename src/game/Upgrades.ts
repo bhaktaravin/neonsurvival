@@ -122,5 +122,7 @@ export function rollUpgradeChoices(levels: Map<string, number>, count: number): 
 
 /** XP required to go from `level` to `level + 1`. */
 export function xpForLevel(level: number): number {
-    return 5 + (level - 1) * 4;
+    const n = level - 1;
+    // Quadratic term keeps late levels from snowballing the player's damage
+    return 5 + n * 5 + Math.floor(n * n * 0.35);
 }

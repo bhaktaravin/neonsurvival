@@ -1,13 +1,43 @@
-import { Enemy, type EnemyType } from "./Enemy";
+import { Enemy, type EnemyScaling, type EnemyType } from "./Enemy";
 import { Collision } from "./Collision";
 import { Boss } from "./Boss";
+import { Shooter } from "./Shooter";
+
+// ---------- Difficulty curve (t = seconds survived) ----------
+// Tuned with a headless bot simulation: a player who keeps moving should
+// usually fall somewhere around the 5-7 minute mark; standing still is fatal
+// within a minute or two.
+
+/** Enemies spawned per second. Keeps rising for the whole run (no cap). */
+export function spawnRate(t: number): number {
+    return 0.6 + t / 50 + (t / 300) ** 2;
+}
+
+/** Stat multipliers so later enemies take more hits and move a bit faster. */
+export function enemyScaling(t: number): EnemyScaling {
+    return {
+        // Linear early, accelerating later to keep up with player upgrades
+        health: 1 + t / 150 + (t / 150) ** 2,
+        speed: 1 + Math.min(0.45, t / 600)
+    };
+}
 
 /** Normal spawns slow down by this factor while a boss is alive. */
 const BOSS_SPAWN_SLOWDOWN = 2.2;
 
+// Swarms: a ring of chasers that closes in on the player from every side
+const FIRST_SWARM_TIME = 100;
+const SWARM_INTERVAL = 55;
+const SWARM_RADIUS = 420;
+
 export class Spawner {
     private enemies: Enemy[] = [];
-    private spawnTimer: number = 0;
+    /** Fractional enemies owed; whole ones are spawned each frame. */
+    private spawnBudget: number = 0;
+    private nextSwarmTime: number = FIRST_SWARM_TIME;
+
+    /** Set on the frame a swarm spawns; the game reads and clears it (banner/sound). */
+    public swarmStarted: boolean = false;
 
     public update(
         deltaTime: number,
@@ -17,14 +47,19 @@ export class Spawner {
         playerY: number,
         survivalTime: number
     ): void {
-        this.spawnTimer += deltaTime;
+        const bossAlive = this.getBoss() !== null;
+        const rate = spawnRate(survivalTime) / (bossAlive ? BOSS_SPAWN_SLOWDOWN : 1);
 
-        const currentSpawnInterval =
-            this.getSpawnInterval(survivalTime) * (this.getBoss() ? BOSS_SPAWN_SLOWDOWN : 1);
-
-        if (this.spawnTimer >= currentSpawnInterval) {
-            this.spawnTimer -= currentSpawnInterval;
+        this.spawnBudget += rate * deltaTime;
+        while (this.spawnBudget >= 1) {
+            this.spawnBudget -= 1;
             this.spawnEnemy(width, height, survivalTime);
+        }
+
+        // Swarms wait until any boss fight is over
+        if (survivalTime >= this.nextSwarmTime && !bossAlive) {
+            this.spawnSwarm(playerX, playerY, survivalTime);
+            this.nextSwarmTime = survivalTime + SWARM_INTERVAL;
         }
 
         for (const enemy of this.enemies) {
@@ -35,14 +70,41 @@ export class Spawner {
     private pickType(survivalTime: number): EnemyType {
         const roll = Math.random();
 
-        if (survivalTime >= 90 && roll < 0.15) return "brute";
-        if (survivalTime >= 45 && roll < 0.4) return "runner";
+        if (survivalTime >= 90 && roll < 0.12) return "brute";
+        if (survivalTime >= 90 && roll < 0.27) return "shooter";
+        if (survivalTime >= 45 && roll < 0.55) return "runner";
         return "chaser";
+    }
+
+    private createEnemy(x: number, y: number, type: EnemyType, survivalTime: number): Enemy {
+        const scaling = enemyScaling(survivalTime);
+        return type === "shooter"
+            ? new Shooter(x, y, scaling)
+            : new Enemy(x, y, type, scaling);
     }
 
     private spawnEnemy(width: number, height: number, survivalTime: number): void {
         const { x, y } = this.edgePoint(width, height, 25);
-        this.enemies.push(new Enemy(x, y, this.pickType(survivalTime)));
+        this.enemies.push(this.createEnemy(x, y, this.pickType(survivalTime), survivalTime));
+    }
+
+    private spawnSwarm(playerX: number, playerY: number, survivalTime: number): void {
+        const count = Math.min(48, 6 + Math.floor(survivalTime / 20));
+        const offset = Math.random() * Math.PI * 2;
+
+        for (let i = 0; i < count; i++) {
+            const angle = offset + (i / count) * Math.PI * 2;
+            this.enemies.push(
+                this.createEnemy(
+                    playerX + Math.cos(angle) * SWARM_RADIUS,
+                    playerY + Math.sin(angle) * SWARM_RADIUS,
+                    "chaser",
+                    survivalTime
+                )
+            );
+        }
+
+        this.swarmStarted = true;
     }
 
     public spawnBoss(width: number, height: number, bossNumber: number): Boss {
@@ -86,11 +148,6 @@ export class Spawner {
         }
 
         return { x, y };
-    }
-
-    private getSpawnInterval(survivalTime: number): number {
-        const difficultyLevel = Math.floor(survivalTime / 30);
-        return Math.max(0.4, 1.6 - difficultyLevel * 0.2);
     }
 
     public render(ctx: CanvasRenderingContext2D): void {
@@ -151,6 +208,8 @@ export class Spawner {
 
     public reset(): void {
         this.enemies = [];
-        this.spawnTimer = 0;
+        this.spawnBudget = 0;
+        this.nextSwarmTime = FIRST_SWARM_TIME;
+        this.swarmStarted = false;
     }
 }

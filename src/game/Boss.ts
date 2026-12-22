@@ -2,12 +2,6 @@ import { Enemy } from "./Enemy";
 
 type BossPhase = "chase" | "telegraph" | "dash" | "recover";
 
-export interface BossShot {
-    x: number;
-    y: number;
-    angle: number;
-}
-
 const ATTACK_INTERVAL = 3.6;
 const ENRAGED_ATTACK_INTERVAL = 2.4;
 const TELEGRAPH_TIME = 0.8;
@@ -34,9 +28,6 @@ export class Boss extends Enemy {
 
     /** Set when a dash telegraph begins; the game reads and clears it (for sound). */
     public dashChargeStarted: boolean = false;
-
-    /** Bullets fired this frame; drained by the game each update. */
-    public pendingShots: BossShot[] = [];
 
     constructor(x: number, y: number, bossNumber: number) {
         super(x, y, "boss");

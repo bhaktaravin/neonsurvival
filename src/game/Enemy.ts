@@ -1,4 +1,17 @@
-export type EnemyType = "chaser" | "runner" | "brute" | "boss";
+export type EnemyType = "chaser" | "runner" | "brute" | "shooter" | "boss";
+
+/** A bullet an enemy wants to fire this frame; the game turns it into a projectile. */
+export interface EnemyShot {
+    x: number;
+    y: number;
+    angle: number;
+}
+
+/** Multipliers applied to an enemy's base stats as the run goes on. */
+export interface EnemyScaling {
+    health: number;
+    speed: number;
+}
 
 interface EnemyStats {
     xp: number;
@@ -14,6 +27,7 @@ export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
     chaser: { xp: 1, radius: 12, speed: 90, health: 1, damage: 10, points: 25, color: "#ff2457" },
     runner: { xp: 2, radius: 9, speed: 160, health: 1, damage: 8, points: 40, color: "#ff9f1c" },
     brute: { xp: 5, radius: 20, speed: 55, health: 4, damage: 25, points: 100, color: "#b14cff" },
+    shooter: { xp: 3, radius: 11, speed: 80, health: 2, damage: 10, points: 60, color: "#4d7cff" },
     boss: { xp: 30, radius: 42, speed: 60, health: 60, damage: 30, points: 1500, color: "#ff3df2" }
 };
 
@@ -28,16 +42,24 @@ export class Enemy {
     protected maxHealth: number;
     protected hitFlashTimer: number = 0;
 
-    constructor(x: number, y: number, type: EnemyType = "chaser") {
+    /** Bullets fired this frame; drained by the game each update. */
+    public pendingShots: EnemyShot[] = [];
+
+    constructor(
+        x: number,
+        y: number,
+        type: EnemyType = "chaser",
+        scaling: EnemyScaling = { health: 1, speed: 1 }
+    ) {
         this.x = x;
         this.y = y;
         this.type = type;
 
         const stats = ENEMY_STATS[type];
         this.radius = stats.radius;
-        this.speed = stats.speed;
-        this.health = stats.health;
-        this.maxHealth = stats.health;
+        this.speed = stats.speed * scaling.speed;
+        this.health = Math.max(1, Math.round(stats.health * scaling.health));
+        this.maxHealth = this.health;
     }
 
     public update(

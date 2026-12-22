@@ -206,7 +206,8 @@ export class Menu {
         const enemies: [string, string, string][] = [
             [ENEMY_STATS.chaser.color, "CHASER", "Steady hunter"],
             [ENEMY_STATS.runner.color, "RUNNER", "Fast and fragile · from 0:45"],
-            [ENEMY_STATS.brute.color, "BRUTE", "Takes 4 hits · from 1:30"],
+            [ENEMY_STATS.shooter.color, "SHOOTER", "Keeps its distance and fires · from 1:30"],
+            [ENEMY_STATS.brute.color, "BRUTE", "Slow and tough · from 1:30"],
             [ENEMY_STATS.boss.color, "BOSS", "Bullet rings and dashes · every 2:00"]
         ];
 
@@ -226,7 +227,9 @@ export class Menu {
             this.el(
                 "p",
                 "menu-text",
-                "Kills give XP. Each level lets you choose a weapon or survival upgrade. " +
+                "Enemies get tougher and more numerous the longer you last, so keep moving. " +
+                "Kills give XP: pick upgrades on level-up. Shooters flash white before firing. " +
+                "When a SWARM rings you in, break out before it closes. " +
                 "Green crosses restore health. Watch for the red lane before a boss dashes."
             )
         );

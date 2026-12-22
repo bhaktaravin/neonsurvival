@@ -99,6 +99,16 @@ export class Sound {
         this.tone(160, 600, 0.25, "square", 0.14);
     }
 
+    public enemyShot(): void {
+        if (!this.gate("enemyShot", 0.08)) return;
+        this.tone(520, 260, 0.12, "triangle", 0.12);
+    }
+
+    public swarm(): void {
+        this.tone(220, 440, 0.25, "sawtooth", 0.18);
+        this.tone(220, 440, 0.25, "sawtooth", 0.18, 0.3);
+    }
+
     public bossDashCharge(): void {
         this.tone(120, 480, 0.8, "sawtooth", 0.12);
     }

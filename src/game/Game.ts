@@ -41,6 +41,10 @@ const BOSS_BULLET_SPEED = 230;
 const BOSS_BULLET_DAMAGE = 10;
 const BOSS_HEALTH_DROPS = 3;
 
+// Shooter enemies
+const SHOOTER_BULLET_SPEED = 250;
+const SHOOTER_BULLET_DAMAGE = 8;
+
 export class Game {
     private canvas: HTMLCanvasElement;
     private ctx: CanvasRenderingContext2D;
@@ -392,6 +396,7 @@ export class Game {
         );
 
         this.updateBossWave(deltaTime);
+        this.updateEnemyShots();
         this.updateShooting(deltaTime);
         this.updateProjectiles(deltaTime);
         this.updateHostileProjectiles(deltaTime);
@@ -546,6 +551,41 @@ export class Game {
             this.spawner.spawnBoss(this.canvas.width, this.canvas.height, this.bossCount);
             this.sound.bossSpawn();
             this.shake(0.5, 10);
+        }
+    }
+
+    /** Turns shots queued by ranged (non-boss) enemies into bullets; announces swarms. */
+    private updateEnemyShots(): void {
+        let fired = false;
+
+        for (const enemy of this.spawner.getEnemies()) {
+            if (enemy.isBoss() || enemy.pendingShots.length === 0) continue;
+
+            for (const shot of enemy.pendingShots) {
+                this.hostileProjectiles.push(
+                    new Projectile(
+                        shot.x,
+                        shot.y,
+                        Math.cos(shot.angle),
+                        Math.sin(shot.angle),
+                        SHOOTER_BULLET_SPEED,
+                        SHOOTER_BULLET_DAMAGE,
+                        0,
+                        "#8fb0ff",
+                        5
+                    )
+                );
+            }
+            enemy.pendingShots = [];
+            fired = true;
+        }
+
+        if (fired) this.sound.enemyShot();
+
+        if (this.spawner.swarmStarted) {
+            this.spawner.swarmStarted = false;
+            this.showBanner("SWARM!", "BREAK OUT OF THE RING", "#ff2457", 1.8);
+            this.sound.swarm();
         }
     }
 
