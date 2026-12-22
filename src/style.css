@@ -629,3 +629,129 @@ code {
 .gameover-buttons .menu-btn {
     min-width: 170px;
 }
+
+/* ---------- Game over panel ---------- */
+.gameover-panel {
+    position: fixed;
+    left: 50%;
+    top: calc(50% + 135px);
+    transform: translateX(-50%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: min(520px, calc(100vw - 32px));
+    z-index: 1500;
+    font-family: monospace;
+}
+
+.gameover-panel .gameover-buttons {
+    position: static;
+    transform: none;
+    display: flex;
+}
+
+.gameover-submit {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    justify-content: center;
+}
+
+.gameover-name {
+    flex: 1;
+    max-width: 240px;
+    padding: 12px 14px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 2px solid #00f5ff;
+    border-radius: 10px;
+    color: #ffffff;
+    font: bold 16px monospace;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.gameover-name:focus {
+    outline: none;
+    box-shadow: 0 0 18px rgba(0, 245, 255, 0.5);
+}
+
+.gameover-submit .menu-btn:disabled,
+.gameover-name:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.gameover-status {
+    min-height: 18px;
+    color: #8995ac;
+    font-size: 14px;
+    letter-spacing: 1px;
+    text-align: center;
+}
+
+.gameover-status.success {
+    color: #e6ff00;
+    text-shadow: 0 0 10px rgba(230, 255, 0, 0.6);
+}
+
+.gameover-status.error {
+    color: #ff2457;
+}
+
+/* ---------- Leaderboard screen ---------- */
+.leaderboard {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 120px;
+}
+
+.leaderboard-row {
+    display: grid;
+    grid-template-columns: 36px 1fr 100px 64px 40px;
+    gap: 10px;
+    align-items: center;
+    padding: 7px 8px;
+    border-radius: 6px;
+    font-size: 14px;
+}
+
+.leaderboard-row > :nth-child(n + 3) {
+    text-align: right;
+}
+
+.leaderboard-header {
+    color: #e6ff00;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+
+.leaderboard-row:not(.leaderboard-header):nth-child(2) { color: #ffd700; }
+.leaderboard-row:not(.leaderboard-header):nth-child(3) { color: #d0d8e8; }
+.leaderboard-row:not(.leaderboard-header):nth-child(4) { color: #ff9f5a; }
+
+.leaderboard-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-transform: uppercase;
+}
+
+.leaderboard-you {
+    background: rgba(0, 245, 255, 0.15);
+    box-shadow: inset 0 0 0 1px #00f5ff;
+}
+
+.leaderboard-status {
+    margin: auto;
+    color: #8995ac;
+    font-size: 14px;
+    letter-spacing: 1px;
+    text-align: center;
+}
+
+.leaderboard-error {
+    color: #ff2457;
+}

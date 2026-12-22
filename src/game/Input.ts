@@ -1,4 +1,12 @@
 
+/** True when a key event comes from a text field, so game hotkeys should be ignored. */
+export function isTypingTarget(target: EventTarget | null): boolean {
+    return (
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLInputElement && target.type === "text")
+    );
+}
+
 export class Input {
     private keys: Set<string> = new Set();
     private virtualKeys: Set<string> = new Set();

@@ -1,8 +1,9 @@
 import type { Sound } from "./Sound";
 import type { Settings } from "./Settings";
 import { ENEMY_STATS } from "./Enemy";
+import type { LeaderboardEntry } from "./Leaderboard";
 
-type Screen = "main" | "howto" | "settings" | "pause";
+type Screen = "main" | "howto" | "settings" | "pause" | "leaderboard";
 
 export interface MenuActions {
     onPlay(): void;
@@ -11,6 +12,8 @@ export interface MenuActions {
     onQuitToMenu(): void;
     onResetBest(): void;
     getBestScore(): number;
+    /** Null when the online leaderboard isn't configured. */
+    loadLeaderboard: (() => Promise<{ entries: LeaderboardEntry[]; uid: string }>) | null;
 }
 
 /**
@@ -32,6 +35,8 @@ export class Menu {
     private fpsToggle!: HTMLButtonElement;
     private resetBestButton!: HTMLButtonElement;
     private resetArmed = false;
+    private leaderboardBody!: HTMLDivElement;
+    private leaderboardRequest = 0;
 
     private actions: MenuActions;
     private sound: Sound;
@@ -50,6 +55,7 @@ export class Menu {
         this.screens.set("pause", this.buildPause());
         this.screens.set("howto", this.buildHowTo());
         this.screens.set("settings", this.buildSettings());
+        this.screens.set("leaderboard", this.buildLeaderboard());
 
         for (const screen of this.screens.values()) this.root.appendChild(screen);
         document.body.appendChild(this.root);
@@ -82,7 +88,7 @@ export class Menu {
         if (!this.current) return false;
 
         if (key === "escape" || key === "p") {
-            if (this.current === "howto" || this.current === "settings") {
+            if (this.current === "howto" || this.current === "settings" || this.current === "leaderboard") {
                 if (key === "escape") this.navigate(this.returnTo);
                 return true;
             }
@@ -120,6 +126,7 @@ export class Menu {
             this.bestScoreLabel.textContent = `PERSONAL BEST · ${this.actions.getBestScore()}`;
         }
         if (screen === "settings") this.refreshSettings();
+        if (screen === "leaderboard") void this.refreshLeaderboard();
 
         // Focus the first button so Enter / Space work right away
         this.focusables()[0]?.focus();
@@ -157,6 +164,9 @@ export class Menu {
             this.bestScoreLabel,
             this.buttonGroup(
                 this.button("PLAY", () => this.actions.onPlay(), "menu-btn-primary"),
+                ...(this.actions.loadLeaderboard
+                    ? [this.button("LEADERBOARD", () => this.navigate("leaderboard"))]
+                    : []),
                 this.button("HOW TO PLAY", () => this.navigate("howto")),
                 this.button("SETTINGS", () => this.navigate("settings"))
             ),
@@ -227,6 +237,71 @@ export class Menu {
             this.buttonGroup(this.button("BACK", () => this.navigate(this.returnTo)))
         );
         return screen;
+    }
+
+    private buildLeaderboard(): HTMLDivElement {
+        const screen = this.screen();
+        this.leaderboardBody = this.el("div", "menu-panel leaderboard");
+
+        screen.append(
+            this.el("div", "menu-heading", "LEADERBOARD"),
+            this.leaderboardBody,
+            this.buttonGroup(this.button("BACK", () => this.navigate(this.returnTo)))
+        );
+        return screen;
+    }
+
+    private async refreshLeaderboard(): Promise<void> {
+        const load = this.actions.loadLeaderboard;
+        if (!load) return;
+
+        // Ignore results from an older request if the screen was reopened
+        const request = ++this.leaderboardRequest;
+        this.leaderboardBody.replaceChildren(this.el("div", "leaderboard-status", "LOADING…"));
+
+        try {
+            const { entries, uid } = await load();
+            if (request !== this.leaderboardRequest) return;
+
+            if (entries.length === 0) {
+                this.leaderboardBody.replaceChildren(
+                    this.el("div", "leaderboard-status", "NO SCORES YET. BE THE FIRST!")
+                );
+                return;
+            }
+
+            const header = this.el("div", "leaderboard-row leaderboard-header");
+            for (const label of ["#", "NAME", "SCORE", "TIME", "LV"]) {
+                header.appendChild(this.el("span", "", label));
+            }
+
+            const rows = entries.map((entry, i) => {
+                const row = this.el("div", "leaderboard-row");
+                if (entry.uid === uid) row.classList.add("leaderboard-you");
+                row.append(
+                    this.el("span", "", String(i + 1)),
+                    this.el("span", "leaderboard-name", entry.name),
+                    this.el("span", "", entry.score.toLocaleString()),
+                    this.el("span", "", this.formatTime(entry.time)),
+                    this.el("span", "", String(entry.level))
+                );
+                return row;
+            });
+
+            this.leaderboardBody.replaceChildren(header, ...rows);
+        } catch (error) {
+            if (request !== this.leaderboardRequest) return;
+            console.error("Leaderboard load failed:", error);
+            this.leaderboardBody.replaceChildren(
+                this.el("div", "leaderboard-status leaderboard-error", "COULDN'T LOAD SCORES. CHECK YOUR CONNECTION.")
+            );
+        }
+    }
+
+    private formatTime(seconds: number): string {
+        const m = Math.floor(seconds / 60);
+        const s = Math.floor(seconds % 60);
+        return `${m}:${String(s).padStart(2, "0")}`;
     }
 
     private buildSettings(): HTMLDivElement {

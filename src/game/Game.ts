@@ -1,5 +1,5 @@
 import { Player } from "./Player";
-import { Input } from "./Input";
+import { Input, isTypingTarget } from "./Input";
 import { Arena } from "./Arena";
 import { Controls } from "./Controls";
 import { Spawner } from "./Spawner";
@@ -15,6 +15,7 @@ import { LevelUpMenu } from "./LevelUpMenu";
 import { Sound } from "./Sound";
 import { Menu } from "./Menu";
 import { Settings } from "./Settings";
+import { Leaderboard, MAX_NAME_LENGTH } from "./Leaderboard";
 import {
     createWeaponStats,
     rollUpgradeChoices,
@@ -24,6 +25,7 @@ import {
 } from "./Upgrades";
 
 const BEST_SCORE_KEY = "neon-survival-best-score";
+const PLAYER_NAME_KEY = "neon-survival-name";
 
 // Tuning (weapon stats live in Upgrades.ts)
 const SPREAD_ANGLE = 0.14; // radians between projectiles in a volley
@@ -48,7 +50,14 @@ export class Game {
     private particles: Particles;
     private input: Input;
     private player: Player;
-    private gameOverButtons: HTMLDivElement;
+    private gameOverPanel: HTMLDivElement;
+    private submitForm!: HTMLFormElement;
+    private nameInput!: HTMLInputElement;
+    private submitButton!: HTMLButtonElement;
+    private submitStatus!: HTMLDivElement;
+    /** Bumped on every restart so late leaderboard replies don't touch a new run. */
+    private runId: number = 0;
+    private leaderboard: Leaderboard;
     private menu: Menu;
     private settings: Settings;
     /** Phantom point the attract-mode enemies chase on the main menu. */
@@ -115,6 +124,7 @@ export class Game {
         this.levelUpMenu = new LevelUpMenu();
         this.sound = new Sound();
         this.settings = new Settings();
+        this.leaderboard = new Leaderboard();
 
         this.menu = new Menu(
             {
@@ -123,13 +133,19 @@ export class Game {
                 onRestart: () => this.startGame(),
                 onQuitToMenu: () => this.quitToMenu(),
                 onResetBest: () => this.resetBestScore(),
-                getBestScore: () => this.bestScore
+                getBestScore: () => this.bestScore,
+                loadLeaderboard: this.leaderboard.isAvailable()
+                    ? async () => ({
+                        entries: await this.leaderboard.top(10),
+                        uid: await this.leaderboard.getUid()
+                    })
+                    : null
             },
             this.sound,
             this.settings
         );
 
-        this.gameOverButtons = this.createGameOverButtons();
+        this.gameOverPanel = this.createGameOverPanel();
 
         window.addEventListener("resize", this.resize);
         window.addEventListener("keydown", this.handleKeyDown);
@@ -140,7 +156,36 @@ export class Game {
         this.quitToMenu();
     }
 
-    private createGameOverButtons(): HTMLDivElement {
+    private createGameOverPanel(): HTMLDivElement {
+        const panel = document.createElement("div");
+        panel.className = "gameover-panel";
+
+        // Score submission (only shown when the leaderboard is configured)
+        this.submitForm = document.createElement("form");
+        this.submitForm.className = "gameover-submit";
+
+        this.nameInput = document.createElement("input");
+        this.nameInput.type = "text";
+        this.nameInput.className = "gameover-name";
+        this.nameInput.placeholder = "YOUR NAME";
+        this.nameInput.maxLength = MAX_NAME_LENGTH;
+        this.nameInput.setAttribute("autocomplete", "nickname");
+        this.nameInput.setAttribute("aria-label", "Name for the leaderboard");
+
+        this.submitButton = document.createElement("button");
+        this.submitButton.type = "submit";
+        this.submitButton.className = "menu-btn";
+        this.submitButton.textContent = "SUBMIT SCORE";
+
+        this.submitForm.append(this.nameInput, this.submitButton);
+        this.submitForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            void this.submitScore();
+        });
+
+        this.submitStatus = document.createElement("div");
+        this.submitStatus.className = "gameover-status";
+
         const container = document.createElement("div");
         container.className = "gameover-buttons";
 
@@ -161,11 +206,74 @@ export class Game {
         });
 
         container.append(restart, menu);
-        document.body.appendChild(container);
-        return container;
+        panel.append(this.submitForm, this.submitStatus, container);
+        document.body.appendChild(panel);
+        return panel;
+    }
+
+    private async submitScore(): Promise<void> {
+        const name = Leaderboard.cleanName(this.nameInput.value);
+        if (!name) {
+            this.setSubmitStatus("ENTER A NAME FIRST", "error");
+            this.nameInput.focus();
+            return;
+        }
+
+        localStorage.setItem(PLAYER_NAME_KEY, name);
+        const run = this.runId;
+
+        this.nameInput.disabled = true;
+        this.submitButton.disabled = true;
+        this.setSubmitStatus("SUBMITTING…", "");
+
+        try {
+            const result = await this.leaderboard.submit({
+                name,
+                score: this.getScore(),
+                kills: this.kills,
+                level: this.level,
+                time: this.survivalTime
+            });
+            if (run !== this.runId) return;
+
+            this.submitForm.style.display = "none";
+            this.sound.pickup();
+            this.setSubmitStatus(
+                result.improved
+                    ? `SUBMITTED! YOU'RE RANK #${result.rank}`
+                    : `YOUR BEST (${result.best}) IS STILL RANK #${result.rank}`,
+                "success"
+            );
+        } catch (error) {
+            if (run !== this.runId) return;
+            console.error("Score submit failed:", error);
+            this.nameInput.disabled = false;
+            this.submitButton.disabled = false;
+            this.setSubmitStatus("SUBMIT FAILED. TRY AGAIN.", "error");
+        }
+    }
+
+    private setSubmitStatus(text: string, kind: "" | "error" | "success"): void {
+        this.submitStatus.textContent = text;
+        this.submitStatus.className = `gameover-status ${kind}`.trim();
+    }
+
+    private showGameOverPanel(): void {
+        const canSubmit = this.leaderboard.isAvailable() && this.getScore() > 0;
+
+        this.submitForm.style.display = canSubmit ? "flex" : "none";
+        this.nameInput.disabled = false;
+        this.submitButton.disabled = false;
+        this.nameInput.value = localStorage.getItem(PLAYER_NAME_KEY) ?? "";
+        this.setSubmitStatus("", "");
+
+        this.gameOverPanel.style.display = "flex";
     }
 
     private handleKeyDown = (event: KeyboardEvent): void => {
+        // Typing a name shouldn't trigger pause, restart, etc.
+        if (isTypingTarget(event.target)) return;
+
         const key = event.key.toLowerCase();
 
         // Menus get first say over keys while open
@@ -637,7 +745,7 @@ export class Game {
             localStorage.setItem(BEST_SCORE_KEY, String(this.bestScore));
         }
 
-        this.gameOverButtons.style.display = "flex";
+        this.showGameOverPanel();
     }
 
     private render(): void {
@@ -840,7 +948,8 @@ export class Game {
         this.newBest = false;
 
         this.gameState = "playing";
-        this.gameOverButtons.style.display = "none";
+        this.gameOverPanel.style.display = "none";
+        this.runId++;
     }
 
     public getScore(): number {

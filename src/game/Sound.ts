@@ -1,3 +1,5 @@
+import { isTypingTarget } from "./Input";
+
 const MUTE_KEY = "neon-survival-muted";
 const VOLUME_KEY = "neon-survival-volume";
 /** Loudest the master output goes; the volume setting (0-1) scales this. */
@@ -33,7 +35,9 @@ export class Sound {
         window.addEventListener("pointerdown", unlock);
 
         window.addEventListener("keydown", (event) => {
-            if (event.key.toLowerCase() === "m") this.toggleMute();
+            if (event.key.toLowerCase() === "m" && !isTypingTarget(event.target)) {
+                this.toggleMute();
+            }
         });
 
         this.muteButton = this.createMuteButton();
